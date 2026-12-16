@@ -5,6 +5,8 @@ import Link from "next/link"
 
 type Word = { text: string; start_ms: number; end_ms?: number }
 type LyricLine = { text: string; start_ms: number; end_ms?: number; words?: Word[] }
+declare global { interface Window { jsyaml?: { load: (source: string) => any } } }
+
 type TrackMatch = { id: number; trackName: string; artistName: string; albumName?: string; duration?: number; syncedLyrics?: string | null; plainLyrics?: string | null; instrumental?: boolean; hasWordSync?: boolean }
 
 const timeLabel = (value: number) => {
@@ -81,6 +83,23 @@ export default function MusicPage() {
   const [matches, setMatches] = useState<TrackMatch[]>([])
   const [fullScreen, setFullScreen] = useState(false)
   const [sourceLabel, setSourceLabel] = useState("")
+  const lastAutoQuery = useRef("")
+
+  useEffect(() => {
+    if (window.jsyaml) return
+    const script = document.createElement("script")
+    script.src = "https://cdn.jsdelivr.net/npm/js-yaml@4.1.0/dist/js-yaml.min.js"
+    script.async = true
+    document.head.appendChild(script)
+  }, [])
+
+  useEffect(() => {
+    if (!audioReady || duration <= 0 || !songName.trim() || !artist.trim()) return
+    const key = `${songName.trim().toLowerCase()}|${artist.trim().toLowerCase()}|${Math.round(duration)}`
+    if (lastAutoQuery.current === key) return
+    lastAutoQuery.current = key
+    void searchLyrics(songName, artist, duration)
+  }, [audioReady, duration, songName, artist])
 
   useEffect(() => () => {
     if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current)
@@ -188,9 +207,8 @@ export default function MusicPage() {
         setLyrics(parsed); setPlainLyrics(""); setSourceLabel("ไฟล์ LRC")
         setStatus(\`โหลดเนื้อเพลงสำเร็จ • \${parsed.length} บรรทัด\`)
       } else if (ext.endsWith(".yaml") || ext.endsWith(".yml")) {
-        const yaml = await import("https://cdn.jsdelivr.net/npm/js-yaml@4.1.0/+esm" as string).catch(() => null) as any
-        if (!yaml) throw new Error("โหลดตัวอ่าน YAML ไม่สำเร็จ")
-        const doc = yaml.load(source)
+        if (!window.jsyaml) throw new Error("ตัวอ่าน YAML ยังไม่พร้อม กรุณารอสักครู่แล้วเลือกไฟล์อีกครั้ง")
+        const doc = window.jsyaml.load(source)
         if (!doc || doc.version !== "1.0" || !Array.isArray(doc.lines)) throw new Error("รูปแบบ Lyricsfile YAML ไม่ถูกต้อง")
         setLyrics(doc.lines as LyricLine[]); setPlainLyrics(typeof doc.plain === "string" ? doc.plain : "")
         if (doc.metadata?.title) setSongName(doc.metadata.title)
