@@ -41,7 +41,7 @@ function decodeId3Text(bytes: Uint8Array) {
   } catch { return "" }
 }
 
-async function readMp3Tags(file: File) {
+async function readMp3Tags(file: File): Promise<{ title?: string; artist?: string; album?: string }> {
   const buffer = await file.slice(0, 256 * 1024).arrayBuffer()
   const bytes = new Uint8Array(buffer)
   if (bytes.length < 10 || String.fromCharCode(...bytes.slice(0, 3)) !== "ID3") return {}
